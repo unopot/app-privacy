@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnowChat Support</title>
+<link rel="stylesheet" href="../../style.css">
+<style>
+form { margin-top: 20px; }
+label { display: block; font-weight: 600; margin: 18px 0 6px; }
+label span { font-weight: 400; color: var(--muted); }
+input, textarea { width: 100%; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+textarea { min-height: 160px; resize: vertical; }
+input:focus, textarea:focus { outline: 2px solid var(--link); outline-offset: 0; border-color: transparent; }
+button { margin-top: 20px; font: inherit; font-weight: 600; color: #fff; background: var(--link); border: 0; border-radius: 999px; padding: 12px 28px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+#status { margin-top: 16px; min-height: 1.5em; }
+#status.ok { color: #248a3d; }
+#status.err { color: #d70015; }
+.count { color: var(--muted); font-size: 14px; text-align: right; margin-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+<h1>SnowChat Support</h1>
+<p class="updated">Questions, problems or feedback about SnowChat</p>
+<p>Send us a message below. If you want a reply, tell us how to reach you. To report a user or a group, you can also use Report in the app.</p>
+<form id="f" novalidate>
+  <label for="name">Name <span>(optional)</span></label>
+  <input id="name" name="name" maxlength="60" autocomplete="name">
+  <label for="contact">How to reach you <span>(optional: email or SnowChat ID)</span></label>
+  <input id="contact" name="contact" maxlength="120" autocomplete="email">
+  <label for="message">Message</label>
+  <textarea id="message" name="message" maxlength="2000" required></textarea>
+  <div class="count"><span id="n">0</span> / 2000</div>
+  <div class="hp" aria-hidden="true">
+    <label for="website">Website</label>
+    <input id="website" name="website" tabindex="-1" autocomplete="off">
+  </div>
+  <button id="send" type="submit" disabled>Send</button>
+  <p id="status" role="status" aria-live="polite"></p>
+</form>
+<p>What you send here is used only to answer you and improve the app. See the <a href="../">privacy policy</a>.</p>
+<p><a href="../../">All apps</a></p>
+</main>
+<script>
+(function () {
+  var ENDPOINT = "https://cgtalk-relay.hyz-easy.workers.dev/v1/support";
+  var f = document.getElementById("f"), msg = document.getElementById("message"), btn = document.getElementById("send");
+  var status = document.getElementById("status"), n = document.getElementById("n");
+  function update() { n.textContent = Array.from(msg.value).length; btn.disabled = msg.value.trim() === ""; }
+  function say(text, cls) { status.textContent = text; status.className = cls || ""; }
+  msg.addEventListener("input", update);
+  f.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (msg.value.trim() === "") return;
+    btn.disabled = true;
+    say("Sending…");
+    fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: document.getElementById("name").value,
+        contact: document.getElementById("contact").value,
+        message: msg.value,
+        website: document.getElementById("website").value
+      })
+    }).then(function (r) {
+      if (r.ok) { f.reset(); update(); say("Thanks! We got your message.", "ok"); return; }
+      if (r.status === 429) { say("Too many messages. Please try again in a few minutes.", "err"); }
+      else { say("Something went wrong. Please check your message and try again.", "err"); }
+      btn.disabled = false;
+    }).catch(function () {
+      say("Couldn't send. Please check your connection and try again.", "err");
+      btn.disabled = false;
+    });
+  });
+  update();
+})();
+</script>
+</body>
+</html>
