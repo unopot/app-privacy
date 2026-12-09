@@ -20,7 +20,7 @@ h3 { font-size: 18px; margin: 24px 0 8px; }
 <div id="out"></div>
 <pre id="src"># Site Info 同步说明（通用版）
 
-给你的 AI 代理（和你自己）看。要求 **Site Info App build 80 及以上**。
+给你的 AI 代理（和你自己）看。要求 **Site Info App build 80 及以上**；一个地址下面分几件事（事件，第 4.1 节的 v2 格式）要 **build 83 及以上**。
 
 ## 1. 这是什么
 
@@ -31,6 +31,12 @@ Site Info 是一个 iPhone App（现场量房 + 项目跟进）。它能和你�
 - **AI 代理** 派新单、改卡、传照片清单，只写 `inbox/`（只加新文件，不改、不删）。
 
 照片、扫描、收据图片不进 GitHub，留在 iCloud 备份文件夹里。
+
+**层级（build 83 起）**：项目（**一个地址**）→ 事件（job，一件事）→ 卡（item）→ vendor。手机上显示 **#6.2** = 项目 #6 的第 2 件事。
+
+- **跟着事件走**：池子、下一步（`nextStep`）、Issue、工单号（`wo`）。
+- **留在项目上**：项目名、地址、门店名、现场联系人、新店 / 老店、项目备注、相册。
+- 同一个地址又来一件新事，是在原项目下**加一件事**，不是新建项目。
 
 ## 2. 准备
 
@@ -77,12 +83,18 @@ Site Info 是一个 iPhone App（现场量房 + 项目跟进）。它能和你�
 
 ### 4.1 派新单：`inbox/&lt;yyyyMMdd&gt;-&lt;HHmmss&gt;-&lt;代理名&gt;-&lt;短名&gt;.json`
 
-例：`inbox/20261105-153000-myagent-springfield-rtu.json`。**一单一个文件。**
+例：`inbox/20261105-153000-myagent-springfield-door.json`。**一单一个文件。**
+
+两种格式都收：
+
+- **v2（推荐，build 83 起）**：最上面写 `&quot;schema&quot;: 2`，项目里用 `jobs` 包卡，一件事一个元素。
+- **v1（旧格式）**：没有 `schema`，卡直接写在项目的 `items` 里。App 怎么把它分到事件里见本节最后。
 
 顶层：
 
 | 字段 | 类型 | 必填 | 含义 |
 |---|---|---|---|
+| `schema` | 整数 | v2 必填 | 写 `2`；不写当 v1 |
 | `projects` | 数组 | 必填，不能是空数组 | 这一单涉及的项目 |
 | `from` | 文字 | 否 | 你是谁（写进卡的进展里：「&lt;from&gt;派的单（收件箱）」；没写显示「AI 代理」） |
 | `raw` | 文字 | 否 | 用户原话，留底用；App 不读，写不写都行 |
@@ -92,20 +104,40 @@ Site Info 是一个 iPhone App（现场量房 + 项目跟进）。它能和你�
 | 字段 | 类型 | 必填 | 含义 |
 |---|---|---|---|
 | `name` | 文字 | 新项目建议写 | 项目名，短。新建时用它；没写用 `address`；都没有叫「收件箱的项目」 |
-| `address` | 文字 | 新项目建议写 | 工地准确门牌地址（门牌号 + 街名 + 城市 + 州缩写 + 邮编，有 Suite / Unit 也写）。App 用它认项目、找街景缩略图、判断时区，写不准这些都会出问题 |
-| `number` | 整数（&quot;#6&quot; 这种文字也认） | 否 | 手机上的项目编号 #6 的 6，往已有项目加卡时用 |
+| `address` | 文字 | 新项目建议写 | 工地准确门牌地址（门牌号 + 街名 + 城市 + 州缩写 + 邮编，有 Suite / Unit **一定写准**）。App 用它认项目（见下面「认项目」）、找街景缩略图、判断时区 |
+| `number` | 整数（&quot;#6&quot; 这种文字也认） | 否 | 手机上的项目编号 #6 的 6。**已有项目最好直接写它** |
 | `id` | 文字（UUID） | 否 | App 的项目编号（见 `phone/projects.json`），知道就写 |
-| `items` | 数组 | 必填（可为空数组） | 要加的卡。空数组 = 不加卡（只换池子 / 只补信息，这时认不出项目**不会新建**） |
-| `pool` | 文字 | 否 | 换池子：`Request` / `Scheduled` / `Quoting` / `WIP` / `Done`（大小写、空格不管；内部名 `findVendor` / `scheduled` / `waiting` / `wip` / `done` 也认；旧名 `Waiting` 同 `Quoting`）。不写就不动。写了不认识的当没写 |
+| `jobs` | 数组 | v2 用 | 这个项目里的事（见下表） |
+| `items` | 数组 | v1 必填（可为空数组） | v1 要加的卡。v2 不写，卡写进 `jobs[].items` |
 | `siteContact` | 文字 | 否 | 现场联系人名字 |
 | `sitePhone` | 文字 | 否 | 现场联系人电话，原样写，只写一个号码，分机写 `ext. 3` |
 | `storeName` | 文字 | 否 | 门店名（一行，不带地址） |
-| `issue` | 文字 | 否 | 现场有什么问题（两三句：哪里坏了、什么现象、多急；不写要做什么） |
 | `newStore` | 布尔 | 否 | `true` 新店（还没开张，可能还是工地）/ `false` 老店（开着的店）；看不出来别写 |
+| `pool`、`issue` | 文字 | 否 | **v1 写法**（v2 写在事件上）。怎么收见本节最后的表 |
 
-- 认项目的顺序：`id` → `number` → `address`（比较时不分大小写、只看字母和数字，整串相等才算）→ `name`（同样规则）。认不出：`items` 非空就新建，空数组就跳过。
-- `siteContact`、`sitePhone`、`storeName`、`issue`、`newStore` **只补空栏**：手机上已经有值的不动（名字和电话各自判断）。要改已有的值，走 4.3。
-- 一个文件里的 `items` 为空且项目已存在时，可以只写这些信息栏来给已有项目补信息。
+- `siteContact`、`sitePhone`、`storeName`、`newStore` **只补空栏**：手机上已经有值的不动（名字和电话各自判断）。要改已有的值，走 4.3。
+
+**事件**（`jobs[]`，v2）：
+
+| 字段 | 类型 | 必填 | 含义 |
+|---|---|---|---|
+| `job` | 整数或文字 | 否 | **不写 = 新建一件事**；写序号（#6.2 的 `2`）或事件 id（`J1`、`WJ1`…，见 `phone/followups/`）= 往已有的那件事里加卡、补信息 |
+| `title` | 文字 | 新建时建议写 | 这件事叫什么，短；没写用第一张卡的标题 |
+| `wo` | 文字 | 否 | 工单号（work order），没有不写 |
+| `issue` | 文字 | 否 | 现场有什么问题（两三句：哪里坏了、什么现象、多急；不写要做什么） |
+| `nextStep` | 文字 | 否 | 下一步，一句话 |
+| `pool` | 文字 | 否 | 换池子：`Request` / `Scheduled` / `Quoting` / `WIP` / `Done`（大小写、空格不管；内部名 `findVendor` / `scheduled` / `waiting` / `wip` / `done` 也认；旧名 `Waiting` 同 `Quoting`）。不写就不动。写了不认识的当没写 |
+| `items` | 数组 | 否 | 要加的卡（字段见下）。可为空数组（只换池子 / 只补信息） |
+
+- 写了 `job` 的：`issue`、`wo`、`nextStep` **只补空栏**（那件事已有的不动，要改走 4.3），`pool` 照写的换。
+- `job` 认不出（序号写错、手机上删了）：记进 `phone/edits.json` 的 `invalid`，那几张卡照样收进项目的「未分单」，不丢。
+
+**认项目**（v1、v2 一样）：
+
+- 顺序：`id` → `number` → `address` → `name`（名字比较时不分大小写、只看字母和数字）。
+- 地址：比「门牌 + 街 + Suite + 邮编前 5 位」；大小写、标点，`Street`/`St`、`Avenue`/`Ave`、`Highway`/`Hwy`、`North`/`N`，`Suite`/`Ste`/`Unit`/`#` 这些写法都当一样。**地址对上已有项目，就在它下面加事件 / 卡，不新建项目。**
+- 同一个商场不同 Suite 是两个项目。一边有 Suite 一边没有、一边没写邮编这种拿不准的，App **新建项目**，收件箱结果里提一句「可能和 #N 同一地址」。所以 Suite、邮编要写准，已有项目最好直接写 `number`。
+- 认不出时：有卡（或有带 `title` 的新事件）就新建项目；只换池子 / 只补信息的不新建；v2 里每件事都只带 `job` 的不新建，记「认不出项目」。
 
 **卡**（`items[]`）：
 
@@ -119,13 +151,13 @@ Site Info 是一个 iPhone App（现场量房 + 项目跟进）。它能和你�
 | `amount` | 文字或数字 | 否 | 金额，只写数字不带 $；对方给范围的照原样（`850-900`） |
 | `due` | 文字 | 否 | 跟进日期 `yyyy-MM-dd`，这天早上手机提醒；写不对的当没写 |
 | `note` | 文字 | 否 | 背景（报修内容、注意事项） |
-| `brief` | 文字 | 否 | 打电话前看的要点，`\n` 换行（写法见第 5 节建议） |
 | `sms` | 文字 | 否 | 短信稿，要发给对方的原文；只去掉首尾空白，中间换行照留 |
 | `market` | 文字 | 否 | 市场价参考，一两句 |
 | `rush` | 布尔 | 否 | `true` = 加急（卡变粉红、排最上面）；不急别写 |
 | `vendors` | 数组 | 否 | 问报价那张卡要比的几家 vendor |
 
-App 自己给卡编号 `H1`、`H2`…（项目里不重复），所以**不用写卡的 `id`**。
+- **电话稿 `brief` 不用再写**：写了照收，手机不显示。
+- App 自己给卡编号 `H1`、`H2`…（项目里不重复），所以**不用写卡的 `id`**。
 
 **vendor**（`vendors[]`）：
 
@@ -143,60 +175,71 @@ App 自己给卡编号 `H1`、`H2`…（项目里不重复），所以**不用�
 | `why` | 文字 | 否 | 为什么排这里（一段话，介绍都写这里） |
 | `area` | 文字 | 否 | 在哪 / 离工地多远，例如 `15 mi · 25 分钟`（手机卡上一行显示：星级 · 评价条数 · 英里 · 车程，写长了会被截） |
 
-vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
+vendor 的编号 App 按先后编成 `HV1`、`HV2`…。**vendor 编号只在一张卡里唯一**（别的卡也可能有 `HV1`）。
 
-**最小例子**（给已有项目 #6 加一张卡）：
+**最小例子**（往项目 #6 的第 1 件事 #6.1 加一张卡）：
 
 ```json
-{
-  &quot;projects&quot;: [
-    {&quot;number&quot;: 6, &quot;items&quot;: [{&quot;title&quot;: &quot;Call for door repair quote&quot;}]}
-  ]
-}
+{&quot;schema&quot;: 2,
+ &quot;projects&quot;: [{&quot;number&quot;: 6, &quot;jobs&quot;: [{&quot;job&quot;: 1, &quot;items&quot;: [{&quot;title&quot;: &quot;Call for door repair quote&quot;}]}]}]}
 ```
 
-**完整例子**（新项目 + 一张问报价的卡 + 两家 vendor）：
+**同一地址的新事**（项目 #6 下面新建一件事）：
+
+```json
+{&quot;schema&quot;: 2,
+ &quot;projects&quot;: [{&quot;number&quot;: 6, &quot;jobs&quot;: [{&quot;title&quot;: &quot;Restroom faucet leak&quot;, &quot;items&quot;: [{&quot;kind&quot;: &quot;quote&quot;, &quot;title&quot;: &quot;Call plumbers for quote&quot;}]}]}]}
+```
+
+**完整例子**（新项目 + 一件事 + 一张问报价的卡 + 两家 vendor）：
 
 ```json
 {
+  &quot;schema&quot;: 2,
   &quot;from&quot;: &quot;myagent&quot;,
   &quot;raw&quot;: &quot;123 Main St storefront door won&#x27;t close, please get quotes. Store contact Pat Example (555) 010-0001.&quot;,
   &quot;projects&quot;: [
     {
-      &quot;name&quot;: &quot;Springfield Storefront Door&quot;,
+      &quot;name&quot;: &quot;Springfield Example Store&quot;,
       &quot;address&quot;: &quot;123 Main St, Springfield, IL 62701&quot;,
       &quot;storeName&quot;: &quot;Example Store #1234, Main St&quot;,
       &quot;newStore&quot;: false,
-      &quot;issue&quot;: &quot;店面玻璃门关不严，门底下的转轴好像锈死了，白天一直开着，比较急。&quot;,
       &quot;siteContact&quot;: &quot;Pat Example&quot;,
       &quot;sitePhone&quot;: &quot;(555) 010-0001 ext. 3&quot;,
-      &quot;items&quot;: [
+      &quot;jobs&quot;: [
         {
-          &quot;kind&quot;: &quot;quote&quot;,
-          &quot;title&quot;: &quot;Call door vendors for repair quote&quot;,
-          &quot;due&quot;: &quot;2026-11-06&quot;,
-          &quot;rush&quot;: true,
-          &quot;note&quot;: &quot;Storefront door will not close; bottom pivot may be seized.&quot;,
-          &quot;market&quot;: &quot;约 $400–900（换转轴 + 调门，人工为主）；超过 $1,200 偏贵（估）&quot;,
-          &quot;brief&quot;: &quot;开场：Hi, I&#x27;m calling about a storefront door repair request at 123 Main St, Springfield, IL.\n情况：glass storefront door, won&#x27;t close, bottom pivot likely seized。\n要问：能不能这周看现场？报价是否含料？\n要拿到：报价、上门时间、回电号码。&quot;,
-          &quot;sms&quot;: &quot;Hi, storefront door repair request at 123 Main St, Springfield, IL 62701: the door will not close, need a tech to take a look. Please reply with your availability and a quote.&quot;,
-          &quot;vendors&quot;: [
+          &quot;title&quot;: &quot;Storefront door repair&quot;,
+          &quot;wo&quot;: &quot;WO-0001&quot;,
+          &quot;issue&quot;: &quot;店面玻璃门关不严，门底下的转轴好像锈死了，白天一直开着，比较急。&quot;,
+          &quot;nextStep&quot;: &quot;今天打电话问两家门店维修的报价&quot;,
+          &quot;items&quot;: [
             {
-              &quot;name&quot;: &quot;Example Door Co.&quot;,
-              &quot;phone&quot;: &quot;(555) 010-0011&quot;,
-              &quot;email&quot;: &quot;office@example.com&quot;,
-              &quot;website&quot;: &quot;https://example.com/door-co&quot;,
-              &quot;address&quot;: &quot;45 Oak Ave, Springfield, IL 62702&quot;,
-              &quot;rating&quot;: 4.7, &quot;reviews&quot;: 86, &quot;rank&quot;: 1,
-              &quot;why&quot;: &quot;做商用门维修 20+ 年（1999 年起），评价多分高，近。&quot;,
-              &quot;area&quot;: &quot;6 mi · 12 分钟&quot;
-            },
-            {
-              &quot;name&quot;: &quot;Sample Glass &amp; Hardware&quot;,
-              &quot;phone&quot;: &quot;(555) 010-0012&quot;,
-              &quot;rating&quot;: 4.3, &quot;reviews&quot;: 21, &quot;rank&quot;: 2,
-              &quot;why&quot;: &quot;做玻璃和五金，评价少一些。&quot;,
-              &quot;area&quot;: &quot;14 mi · 25 分钟&quot;
+              &quot;kind&quot;: &quot;quote&quot;,
+              &quot;title&quot;: &quot;Call door vendors for repair quote&quot;,
+              &quot;due&quot;: &quot;2026-11-06&quot;,
+              &quot;rush&quot;: true,
+              &quot;note&quot;: &quot;Storefront door will not close; bottom pivot may be seized.&quot;,
+              &quot;market&quot;: &quot;约 $400–900（换转轴 + 调门，人工为主）；超过 $1,200 偏贵（估）&quot;,
+              &quot;sms&quot;: &quot;Hi, storefront door repair request at 123 Main St, Springfield, IL 62701: the door will not close, need a tech to take a look. Please reply with your availability and a quote.&quot;,
+              &quot;vendors&quot;: [
+                {
+                  &quot;name&quot;: &quot;Example Door Co.&quot;,
+                  &quot;phone&quot;: &quot;(555) 010-0011&quot;,
+                  &quot;email&quot;: &quot;office@example.com&quot;,
+                  &quot;website&quot;: &quot;https://example.com/door-co&quot;,
+                  &quot;address&quot;: &quot;45 Oak Ave, Springfield, IL 62702&quot;,
+                  &quot;rating&quot;: 4.7, &quot;reviews&quot;: 86, &quot;rank&quot;: 1,
+                  &quot;why&quot;: &quot;做商用门维修 20+ 年（1999 年起），评价多分高，近。&quot;,
+                  &quot;area&quot;: &quot;6 mi · 12 分钟&quot;
+                },
+                {
+                  &quot;name&quot;: &quot;Sample Glass &amp; Hardware&quot;,
+                  &quot;phone&quot;: &quot;(555) 010-0012&quot;,
+                  &quot;rating&quot;: 4.3, &quot;reviews&quot;: 21, &quot;rank&quot;: 2,
+                  &quot;why&quot;: &quot;做玻璃和五金，评价少一些。&quot;,
+                  &quot;area&quot;: &quot;14 mi · 25 分钟&quot;
+                }
+              ]
             }
           ]
         }
@@ -206,7 +249,18 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 }
 ```
 
-**只换池子**（项目 #6 挪进 Quoting）：`{&quot;projects&quot;:[{&quot;number&quot;:6,&quot;pool&quot;:&quot;Quoting&quot;,&quot;items&quot;:[]}]}`
+**只换池子**（#6.1 挪进 Quoting）：`{&quot;schema&quot;:2,&quot;projects&quot;:[{&quot;number&quot;:6,&quot;jobs&quot;:[{&quot;job&quot;:1,&quot;pool&quot;:&quot;Quoting&quot;,&quot;items&quot;:[]}]}]}`
+
+**v1 旧格式怎么收**（没有 `schema`，卡在项目 `items` 里；还没有事件的已有项目同「新项目」）：
+
+| 旧文件写的 | App 怎么收 |
+|---|---|
+| 新项目 + `items` | 建项目 + 一件事（标题 = 项目 `name`），卡都进这件事 |
+| 已有项目 + `items` | 项目只有一件没结的事（或总共只有一件事）：卡进它；多件：卡进「未分单」，不猜 |
+| 已有项目 + 空 `items` + 项目信息栏 | 照旧只补空栏 |
+| 已有项目 + `pool` / `issue` | 只有一件没结的事（或总共一件）就套到它上；多件就不动，记进 `phone/edits.json`（`invalid`，「这个项目有 N 件事，要写 job」） |
+
+「结了」= 这件事的池子是 Done。项目里有几件事时，请用 v2 写明 `job`。
 
 ### 4.2 照片：`inbox/photos/&lt;批次名&gt;.json` + iCloud 里的照片
 
@@ -246,13 +300,13 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
      {&quot;file&quot;: &quot;1.jpg&quot;, &quot;caption&quot;: &quot;门底部转轴锈死，店员发来的&quot;, &quot;takenAt&quot;: &quot;2026-11-05&quot;},
      {&quot;file&quot;: &quot;2.heic&quot;, &quot;caption&quot;: &quot;报价截图&quot;}
    ]},
-   {&quot;name&quot;: &quot;Springfield Storefront Door&quot;, &quot;address&quot;: &quot;123 Main St, Springfield, IL 62701&quot;, &quot;photos&quot;: [{&quot;file&quot;: &quot;3.jpg&quot;}]}
+   {&quot;name&quot;: &quot;Springfield Example Store&quot;, &quot;address&quot;: &quot;123 Main St, Springfield, IL 62701&quot;, &quot;photos&quot;: [{&quot;file&quot;: &quot;3.jpg&quot;}]}
  ]}
 ```
 
 ### 4.3 改已有的卡：`inbox/edits/&lt;yyyyMMdd-HHmmss&gt;-&lt;代理名&gt;-&lt;短名&gt;.json`
 
-电脑和手机都能改同一张卡，**按栏比时间，后改的赢**。一次改动一个文件；文件按文件名先后收，一个文件里按 `at` 先后套。
+电脑和手机都能改同一张卡、同一件事，**按栏比时间，后改的赢**。一次改动一个文件；文件按文件名先后收，一个文件里按 `at` 先后套。
 
 顶层：`{&quot;from&quot;: &quot;...&quot;, &quot;ops&quot;: [ ... ]}`。`ops` 必须是数组，否则整个文件当读不出来。`from` 可不写。
 
@@ -264,23 +318,31 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 | `project` | 整数或文字 | **必填** | 项目编号：`10` / `&quot;10&quot;` / `&quot;#10&quot;`，或项目的 UUID。**只认这两种，不按名字 / 地址认** |
 | `field` | 文字 | **必填** | 改哪一栏（见下表） |
 | `value` | 看栏 | 看栏 | 新的值；`null` = 清空 |
+| `job` | 整数或文字 | 改一件事时必填 | 事件序号（#6.2 的 `2`）或事件 id（`J1`、`WJ1`…）；`addJob` 时写你定的新 id |
 | `item` | 文字 | 改卡、vendor 时必填 | 卡的编号（`phone/followups/&lt;项目 id&gt;.json` 里的 `id`：`F1`、`PF1`、`H1`…） |
 | `vendor` | 文字 | 改 vendor 时必填 | vendor 的编号（`V1`、`PV1`、`HV1`、`WV1`…） |
 
 **能改的栏**
 
-| 级别（要不要写 item / vendor） | field | value |
+| 级别（写哪个） | field | value |
 |---|---|---|
-| 项目（都不写） | `pool` | `Request` / `Scheduled` / `Quoting` / `WIP` / `Done`（同 4.1 的写法）或 `null`。项目里**一张卡都没有的放不进池子** |
+| 项目（不写 job / item） | `name` | 项目名（不能空） |
 | 项目 | `note` | 项目备注，整段替换；空 / `null` = 删掉 |
-| 项目 | `nextStep` | 项目下一步，整段替换；空 / `null` = 删掉（手机回到自动挑） |
 | 项目 | `siteContact`、`sitePhone` | 现场联系人名字 / 电话，整段替换；两栏共用一个时间比较 |
-| 项目 | `storeName`、`issue` | 门店名、现场问题，整段替换；各自比较时间 |
+| 项目 | `storeName` | 门店名，整段替换 |
 | 项目 | `newStore` | `true` / `false` / `null`（不标） |
+| 项目 | `addJob` | 建一件事：`job` 写你定的 id（建议 `WJ1`、`WJ2`…，项目里不重复），`value` = `{&quot;title&quot;: &quot;…&quot;}`，可加 `pool` / `nextStep` / `issue` / `wo`；同一 id 已经有了当加过了 |
+| 项目 | `mergeInto` | **还不支持**（记成套不上） |
+| 项目 | `pool`、`nextStep`、`issue`（旧写法） | 项目只有一件没结的事（或总共一件）就套到它上；多件记成套不上（「要写 job」）。还没有事件的项目照旧记在项目上 |
+| 一件事（写 job，不写 item） | `pool` | `Request` / `Scheduled` / `Quoting` / `WIP` / `Done`（同 4.1 的写法）或 `null` |
+| 一件事 | `nextStep`、`issue`、`wo` | 整段替换；空 / `null` = 清掉 |
+| 一件事 | `title` | 事件名（不能空） |
+| 一件事 | `log` | 往这件事上加一笔（见下面「跟进记录」） |
 | 一张卡（写 item） | `done`、`rush` | `true` / `false`（`rush` 写 `null` 当 `false`；`done` 不能写 `null`） |
 | 一张卡 | `due` | `yyyy-MM-dd`，或 `null` 清掉（写别的格式、写空字符串都算套不上） |
-| 一张卡 | `title`（不能空）、`note`、`sms`、`brief`、`amount`、`who`、`phone`、`email` | 文字（`amount` 只留数字；`sms` / `brief` / `note` 换行照留） |
-| 一张卡 | `log` | 加一笔进展（只加不改，不比时间；同一时间同样的字不重复加） |
+| 一张卡 | `title`（不能空）、`note`、`sms`、`amount`、`who`、`phone`、`email` | 文字（`amount` 只留数字；`sms` / `note` 换行照留）。`brief` 写了照收、不显示 |
+| 一张卡 | `job` | 把卡挪到另一件事（序号或 id）；`null` = 挪进「未分单」 |
+| 一张卡 | `log` | 往这张卡上加一笔（见下面「跟进记录」） |
 | 一张卡 | `addVendor` | `value` 写 `{&quot;name&quot;: &quot;…&quot;, &quot;phone&quot;: &quot;…&quot;, &quot;email&quot;: &quot;…&quot;, &quot;contact&quot;: &quot;…&quot;}`（`name` 必填，其余可不写）；`vendor` 写你定的编号（建议 `WV1`、`WV2`…，这张卡里不重复），不写 App 自己编；同一编号已经有了就当加过了 |
 | 一家 vendor（写 item + vendor） | `status` | `emailed` / `texted` / `called`（加联系记号，见第 5 节）；`noanswer` / `quoted` / `declined` / `chosen`（结果）；或 `null` 清掉结果 |
 | 一家 vendor | `quote`、`note`、`contact`、`myPhone`、`myEmail` | 文字（`note` 整段替换，只放对方说的话；`quote` 只留数字，范围照原样） |
@@ -288,14 +350,30 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 - **要清空，请写 `null`**。文字栏写空字符串也能清；但 `pool`、`due`、`status`、`newStore`、`done` 写空字符串是「套不上」。
 - `status` 的写法也认显示名（`Emailed`、`没接`…）、`发过email`、`发过短信`。
 - `chosen` 和手机上点「定这家」一样：这张问报价的卡做完，另加一张「付款：&lt;vendor&gt;」；从 `chosen` 改成别的等于取消。
-- **不能通过 edits 改**：卡的 `kind`、`market`、`smsMine`、vendor 的名字 / 星级 / 评价 / 名次 / 为什么 / 在哪、删 vendor、删卡。`kind`、`market`、vendor 的名字 / 星级 / 评价 / 名次等走 4.4 的电脑整理；`smsMine` 和删卡只能用户在手机上做。
+- **不能通过 edits 改**：卡的 `kind`、`market`、`smsMine`、vendor 的名字 / 星级 / 评价 / 名次 / 为什么 / 在哪、删 vendor、删卡、删事件、合并项目。`kind`、`market`、vendor 的名字 / 星级 / 评价 / 名次等走 4.4 的电脑整理；`smsMine`、删卡、删事件只能用户在手机上做。
 - `rejectedEdits` 里能看到没套上的原因（见 4.6）。
+
+**跟进记录（`log`）**：`value` 可以是一句话，也可以是一个对象：
+
+| 字段 | 类型 | 必填 | 含义 |
+|---|---|---|---|
+| `text` | 文字 | **必填** | 一句话说清这件事 |
+| `at` | 文字 | 否 | **事情发生的时间**（只写日期也行）；不写用 op 的 `at`（op 的 `at` 是你推的时间） |
+| `kind` | 文字 | 否 | `call` / `sms` / `email` / `file` / `quote` / `visit` / `decision` / `payment` / `note`；不写或不认识当 `note` |
+| `who` | 文字 | 否 | 对方名字或公司；说的是某一家 vendor 就写 vendor 名 |
+| `dir` | 文字 | 否 | `in` 对方来的 / `out` 我发出去的 |
+| `files` | 文字数组 | 否 | 文件短名：`quote`、`COI`、`W-9`、`invoice`、`license`、`drawing`、`receipt` |
+| `amount` | 文字或数字 | 否 | 金额，只留数字 |
+| `vendor` | 文字 | 否 | 这张卡里的 vendor 编号；vendor 编号只在一张卡里唯一，所以要和同一条 op 的 `item` 一起写 |
+
+- 只加不改，不比时间；同一时间同样的字不重复加。写在事件上（写 `job`）还是卡上（写 `item`）都行：手机上一件事的跟进记录 = 事件的 + 它下面每张卡的，新的在上，两家以上 vendor 时能按 vendor 筛。
+- 写什么见 5.4。
 
 最小例子：
 
 ```json
 {&quot;ops&quot;: [
-  {&quot;at&quot;: &quot;2026-11-07T15:03:30Z&quot;, &quot;project&quot;: 6, &quot;field&quot;: &quot;pool&quot;, &quot;value&quot;: &quot;WIP&quot;}
+  {&quot;at&quot;: &quot;2026-11-07T15:03:30Z&quot;, &quot;project&quot;: 6, &quot;job&quot;: 1, &quot;field&quot;: &quot;pool&quot;, &quot;value&quot;: &quot;WIP&quot;}
 ]}
 ```
 
@@ -305,13 +383,19 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 {&quot;from&quot;: &quot;myagent&quot;, &quot;ops&quot;: [
   {&quot;at&quot;: &quot;2026-11-07T15:02:11Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H1&quot;, &quot;vendor&quot;: &quot;HV1&quot;, &quot;field&quot;: &quot;status&quot;, &quot;value&quot;: &quot;quoted&quot;},
   {&quot;at&quot;: &quot;2026-11-07T15:02:40Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H1&quot;, &quot;vendor&quot;: &quot;HV1&quot;, &quot;field&quot;: &quot;quote&quot;, &quot;value&quot;: &quot;850&quot;},
-  {&quot;at&quot;: &quot;2026-11-07T15:03:05Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H1&quot;, &quot;field&quot;: &quot;done&quot;, &quot;value&quot;: true},
-  {&quot;at&quot;: &quot;2026-11-07T15:03:30Z&quot;, &quot;project&quot;: 6, &quot;field&quot;: &quot;pool&quot;, &quot;value&quot;: &quot;WIP&quot;},
+  {&quot;at&quot;: &quot;2026-11-07T15:02:50Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H1&quot;, &quot;field&quot;: &quot;log&quot;,
+   &quot;value&quot;: {&quot;at&quot;: &quot;2026-11-07&quot;, &quot;kind&quot;: &quot;quote&quot;, &quot;vendor&quot;: &quot;HV1&quot;, &quot;dir&quot;: &quot;in&quot;, &quot;amount&quot;: &quot;850&quot;, &quot;text&quot;: &quot;Example Door Co. 报价 $850，含料&quot;}},
+  {&quot;at&quot;: &quot;2026-11-07T15:03:05Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H1&quot;, &quot;vendor&quot;: &quot;HV1&quot;, &quot;field&quot;: &quot;status&quot;, &quot;value&quot;: &quot;chosen&quot;},
+  {&quot;at&quot;: &quot;2026-11-07T15:03:30Z&quot;, &quot;project&quot;: 6, &quot;job&quot;: 1, &quot;field&quot;: &quot;pool&quot;, &quot;value&quot;: &quot;WIP&quot;},
   {&quot;at&quot;: &quot;2026-11-07T15:03:45Z&quot;, &quot;project&quot;: 6, &quot;field&quot;: &quot;note&quot;, &quot;value&quot;: &quot;store manager: pat@example.com\n等房东回复&quot;},
-  {&quot;at&quot;: &quot;2026-11-07T15:03:50Z&quot;, &quot;project&quot;: 6, &quot;field&quot;: &quot;nextStep&quot;, &quot;value&quot;: &quot;周四前确认 Example Door Co. 的上门时间&quot;},
-  {&quot;at&quot;: &quot;2026-11-07T15:04:00Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H1&quot;, &quot;field&quot;: &quot;log&quot;, &quot;value&quot;: &quot;Example Door Co. 报价 $850，含料&quot;},
+  {&quot;at&quot;: &quot;2026-11-07T15:03:50Z&quot;, &quot;project&quot;: 6, &quot;job&quot;: 1, &quot;field&quot;: &quot;nextStep&quot;, &quot;value&quot;: &quot;周四前确认 Example Door Co. 的上门时间&quot;},
+  {&quot;at&quot;: &quot;2026-11-07T15:04:00Z&quot;, &quot;project&quot;: 6, &quot;job&quot;: 1, &quot;field&quot;: &quot;log&quot;,
+   &quot;value&quot;: {&quot;at&quot;: &quot;2026-11-07&quot;, &quot;kind&quot;: &quot;file&quot;, &quot;who&quot;: &quot;Example Door Co.&quot;, &quot;dir&quot;: &quot;in&quot;, &quot;files&quot;: [&quot;COI&quot;, &quot;W-9&quot;], &quot;text&quot;: &quot;发来 COI + W-9&quot;}},
   {&quot;at&quot;: &quot;2026-11-07T15:04:20Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H1&quot;, &quot;vendor&quot;: &quot;WV1&quot;, &quot;field&quot;: &quot;addVendor&quot;,
-   &quot;value&quot;: {&quot;name&quot;: &quot;Sample Glass &amp; Hardware&quot;, &quot;phone&quot;: &quot;(555) 010-0012&quot;}}
+   &quot;value&quot;: {&quot;name&quot;: &quot;Sample Glass &amp; Hardware&quot;, &quot;phone&quot;: &quot;(555) 010-0012&quot;}},
+  {&quot;at&quot;: &quot;2026-11-07T15:04:30Z&quot;, &quot;project&quot;: 6, &quot;job&quot;: &quot;WJ1&quot;, &quot;field&quot;: &quot;addJob&quot;,
+   &quot;value&quot;: {&quot;title&quot;: &quot;Restroom faucet leak&quot;, &quot;pool&quot;: &quot;Request&quot;, &quot;issue&quot;: &quot;男卫生间水龙头一直滴水。&quot;}},
+  {&quot;at&quot;: &quot;2026-11-07T15:04:40Z&quot;, &quot;project&quot;: 6, &quot;item&quot;: &quot;H2&quot;, &quot;field&quot;: &quot;job&quot;, &quot;value&quot;: &quot;WJ1&quot;}
 ]}
 ```
 
@@ -323,7 +407,7 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 |---|---|---|---|
 | `version` | 文字（ISO 8601） | **必填** | 这次整理的时间。**每次都要比上次新**（按秒比），不然手机不合并 |
 | `projects` | 数组 | **必填** | 要同步的项目 |
-| `schema` | 文字 | 否 | 习惯写 `siteinfo-followups/1`，App 不读 |
+| `schema` | 文字 | 否 | 习惯写 `siteinfo-followups/2`（卡带 `job` 时）或 `siteinfo-followups/1`，App 不读 |
 
 **项目**：
 
@@ -342,22 +426,24 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 | `id` | 文字 | **必填** | 手机上已有的卡保留原来的编号（`F1`、`H1`…）；电脑新加的用 `PF1`、`PF2`…（项目里不重复、不复用，不要用手机已有的和 `deleted` / `retired` 里的）。不要用 `F…`、`H…` 开头自己造 |
 | `title` | 文字 | **必填** | 同 4.1 |
 | `kind` | 文字 | 否 | `quote` / `pay` / `collect` / `todo`（大小写不分）；不认识的：新卡当 `todo`，手机上已有的卡不改类型 |
-| `who`、`phone`、`email`、`amount`、`due`、`note`、`brief`、`sms` | 文字 | 否 | 同 4.1 |
+| `who`、`phone`、`email`、`amount`、`due`、`note`、`sms` | 文字 | 否 | 同 4.1（`brief` 不用写） |
+| `job` | 文字或整数 | 否 | 放进哪件事：事件 id 或序号（见下面合并规则） |
 | `market` | 文字 | 否 | 市场价。这一栏是电脑的：**手机上改过这张卡也照样换成你写的**；`null` 清空 |
 | `rush` | 布尔 | 否 | `true` 加急；`false` / `null` 取消 |
 | `done` | 布尔 | 否 | 做完了。不确定就照抄手机上的 |
 | `seen` | 文字（时间） | 手机上已有的卡要写 | 你读到的手机上这张卡的 `editedAt`，原样抄；没有 `editedAt` 的不写 |
 | `vendors` | 数组 | 否 | 问报价的几家（见下） |
-| `log` | 数组 | 否 | 电脑这边的进展：`[{&quot;at&quot;: &quot;2026-11-03&quot;, &quot;text&quot;: &quot;邮件：发票 #1042，Net 15&quot;}]`，`at` 和 `text` 都必填；手机上已有同一天同样文字的不重复加 |
+| `log` | 数组 | 否 | 电脑这边的进展：`[{&quot;at&quot;: &quot;2026-11-03&quot;, &quot;text&quot;: &quot;邮件：发票 #1042，Net 15&quot;}]`，`at` 和 `text` 都必填（这里只认这两栏；要带 `kind`、`files` 等走 4.3）；手机上已有同一天同样文字的不重复加 |
 
 **vendor**（`vendors[]`）：`id`（必填；电脑加的用 `PV1`…，手机上加的 `V…` 照抄）、`name`（必填）、`phone`、`email`、`contact`、`website`、`address`、`rating`、`reviews`、`rank`、`why`、`area`，含义同 4.1。手机记的 `status` / `quote` / `note` / `myPhone` / `myEmail` / `contacted` **不用写（写了也不认）**，手机会留着。
 
 **合并规则**（手机按这些合并）：
 
-- 卡的匹配靠 `id`。手机上已有的卡：如果手机上最后改它的时间（`editedAt`）**不比 `seen` 晚**，就用你写的；你**写了的栏**才改，没写的栏不动，写成 `null` 的清空（`title` 永远更新）。手机在你读之后又改过的，手机留自己的，只补你写的 `brief` / `sms`（手机上空着时）、新加的 vendor 和你的进展。
+- 卡的匹配靠 `id`。手机上已有的卡：如果手机上最后改它的时间（`editedAt`）**不比 `seen` 晚**，就用你写的；你**写了的栏**才改，没写的栏不动，写成 `null` 的清空（`title` 永远更新）。手机在你读之后又改过的，手机留自己的，只补你写的 `sms`（手机上空着时）、新加的 vendor 和你的进展。
 - 你没写进 `items`、也没写进 `removed` 的手机卡，手机留着。手机上删掉的卡（`deleted`）、去掉的卡（`retired`）不要再写回去。
 - vendor：名字、电话、星级、名次等按你写的换（**你没写的栏不清掉手机上的值**）；你没再列的 vendor，手机上加的、已经联系过 / 记过报价的会留着，其他的会从卡上去掉。
-- 项目的池子、备注、下一步、现场联系人、门店名、Issue 这些**项目级的栏不在这个文件里**，要改走 4.3。
+- **卡放进哪件事**：新卡写了 `job` 就放进那件事（那件事还没建出来的，比如 `addJob` 还在 `inbox/` 里排着，卡先在「未分单」，事件建好按 id 自动进去）；新卡没写 `job`：项目只有一件没结的事（或总共只有一件事）就放它，否则进「未分单」；项目还没有事件的，手机建 `J1` 装进去。**已有的卡没写 `job` 不动它在哪件事**，写了就挪过去。
+- 项目名、备注、现场联系人、门店名这些项目级的栏，和**事件**（建事件；改事件的池子、下一步、Issue、标题、工单号；往事件上记一笔）**都不在这个文件里**，要改走 4.3。
 - 手机上删掉的项目（`phone/purchases-sync.json` 的 `deletedProjects`）不要再写；手机在等「从备份恢复」的项目先不合并。
 - 解析失败（JSON 写坏、没有 `version`）整份不合并，手机上会提示「电脑整理的跟进读不出来」。
 
@@ -373,18 +459,17 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 
 ```json
 {
-  &quot;schema&quot;: &quot;siteinfo-followups/1&quot;,
+  &quot;schema&quot;: &quot;siteinfo-followups/2&quot;,
   &quot;version&quot;: &quot;2026-11-04T22:05:00Z&quot;,
   &quot;projects&quot;: [
     {
       &quot;id&quot;: &quot;00000000-0000-4000-8000-000000000001&quot;,
-      &quot;name&quot;: &quot;Springfield Storefront Door&quot;,
+      &quot;name&quot;: &quot;Springfield Example Store&quot;,
       &quot;address&quot;: &quot;123 Main St, Springfield, IL 62701&quot;,
       &quot;items&quot;: [
-        {&quot;id&quot;: &quot;PF1&quot;, &quot;kind&quot;: &quot;quote&quot;, &quot;title&quot;: &quot;问转轴更换报价&quot;,
+        {&quot;id&quot;: &quot;PF1&quot;, &quot;job&quot;: &quot;J1&quot;, &quot;kind&quot;: &quot;quote&quot;, &quot;title&quot;: &quot;问转轴更换报价&quot;,
          &quot;due&quot;: &quot;2026-11-05&quot;, &quot;market&quot;: &quot;约 $400–900（估）&quot;,
          &quot;note&quot;: &quot;玻璃对开门，两个转轴锈死；白天随时可进。&quot;,
-         &quot;brief&quot;: &quot;开场：Hi, I&#x27;m calling about a storefront door repair request at 123 Main St, Springfield, IL.\n要问：能带转轴吗？报价含料吗？\n要拿到：报价、上门时间。&quot;,
          &quot;sms&quot;: &quot;Hi, storefront door repair request at 123 Main St, Springfield, IL 62701: the door will not close.&quot;,
          &quot;done&quot;: false,
          &quot;vendors&quot;: [
@@ -452,7 +537,7 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
   &quot;projects&quot;: [
     {
       &quot;id&quot;: &quot;00000000-0000-4000-8000-000000000002&quot;,
-      &quot;name&quot;: &quot;Springfield Storefront Door&quot;,
+      &quot;name&quot;: &quot;Springfield Example Store&quot;,
       &quot;address&quot;: &quot;123 Main St, Springfield, IL 62701&quot;,
       &quot;items&quot;: [
         {&quot;id&quot;: &quot;B1&quot;, &quot;name&quot;: &quot;Door pivot set&quot;, &quot;quantity&quot;: &quot;2&quot;, &quot;spec&quot;: &quot;Example Brand EP-100, bottom pivot&quot;,
@@ -472,8 +557,11 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 
 - **`projects.json`**：数组，每个元素是一个项目：`id`（UUID）、`name`、`address`（用户输入 / 改过的，以它为准）、`number`（手机上的 #编号）、`createdAt`，另有 `gpsAddress`、`addressByUser`、`latitude` / `longitude` 等；字段不全，未逐个确认的当没有。
 - **`followups/&lt;项目 id&gt;.json`**：这个项目的项目跟进。
-  - 项目级：`items`（卡）、`deleted`（手机删掉的卡编号）、`retired`（电脑去掉的卡编号）、`pool`（`findVendor` / `scheduled` / `waiting` / `wip` / `done`；没有 = Request）、`poolSetAt`、`projectNote`、`projectNoteAt`、`nextStep`、`nextStepAt`、`siteContact`、`sitePhone`、`siteContactAt`、`storeName`、`storeNameAt`、`issue`、`issueAt`、`newStore`、`newStoreAt`。
-  - 卡：`id`、`kind`、`title`、`who`、`phone`、`email`、`amount`、`due`、`note`、`brief`、`sms`（原稿，AI 写的）、**`smsMine`（用户在手机上自己改的那篇，只归手机：电脑只读不写，edits 里写它手机不认）**、`market`、`vendors`、`calledAt`、`payItemID`、`done`、`doneAt`、`rush`、`log`（`[{at, text, source}]`，`source`：`phone` / `computer` / `agent` / `web`）、`source`、`createdAt`、`editedAt`、`fieldEditedAt`（栏名 → 最后改的时间）。
+  - 项目级：`schema`（`2` = 有事件）、`jobs`（事件）、`deletedJobs`（手机删掉的事件 id）、`lastJobSeq`、`items`（卡，平铺在这里）、`deleted`（手机删掉的卡编号）、`retired`（电脑去掉的卡编号）、`projectNote`、`projectNoteAt`、`siteContact`、`sitePhone`、`siteContactAt`、`storeName`、`storeNameAt`、`newStore`、`newStoreAt`。
+  - 项目上的 `pool` / `poolSetAt`、`nextStep` / `nextStepAt`、`issue` / `issueAt`：有事件的项目里是 App 写的**汇总，只读，以事件为准**（`pool` = 没结的事里最靠前的池子，全结了是 `done`；`nextStep` / `issue` 多件事时每件一行，前面带「.1 」「.2 」）。没有事件的项目照旧是项目自己的。
+  - 事件（`jobs[]`）：`id`（手机建的 `J1`…，你建的 `WJ1`…；项目里唯一，删了不复用）、`seq`（给人看的序号，#6.2 的 2，不复用）、`title`、`pool`（`findVendor` / `scheduled` / `waiting` / `wip` / `done`；没有 = Request）、`poolSetAt`、`nextStep`、`nextStepAt`、`issue`、`issueAt`、`wo`、`log`、`createdAt`、`editedAt`、`fieldEditedAt`。池子是 `done` 的算「结了」。
+  - 卡：`id`、`job`（属于哪件事；没有或指向不存在的事件 = 「未分单」）、`kind`、`title`、`who`、`phone`、`email`、`amount`、`due`、`note`、`sms`（原稿，AI 写的）、**`smsMine`（用户在手机上自己改的那篇，只归手机：电脑只读不写，edits 里写它手机不认）**、`market`、`vendors`、`calledAt`、`payItemID`、`done`、`doneAt`、`rush`、`log`、`source`、`createdAt`、`editedAt`、`fieldEditedAt`（栏名 → 最后改的时间）。旧卡可能还有 `brief`，手机不显示。
+  - `log`（卡上、事件上同一种）：`[{at, text, source, kind, who, dir, files, amount, vendor}]`，`source`：`phone` / `computer` / `agent` / `web`，其余同 4.3「跟进记录」，可能没有。
   - vendor：`id`、`name`、`phone`、`email`、`myPhone`（用户自己填的真号码，拨打用它）、`myEmail`、`contact`、`website`、`address`、`rating`、`reviews`、`rank`、`why`、`area`、`status`、`quote`、`note`、`calledAt`、`source`、`fieldEditedAt`、`contacted`。
   - `contacted`：数组，`&quot;called&quot;` / `&quot;texted&quot;` / `&quot;emailed&quot;` 的任意组合，三样独立、可以同时有；`status` 只放结果：`noanswer` / `quoted` / `declined` / `chosen` 或没有。**看某家联系过没有，要同时看 `contacted` 和 `status`。**
   - 时间字段都是 ISO 8601。
@@ -497,17 +585,17 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 
 ### 5.1 合并 / 冲突怎么算
 
-- **每一栏各记各的最后改动时间**。手机把每张卡、每家 vendor 的每一栏最后改的时间记在 `fieldEditedAt`，项目级的栏另有 `poolSetAt`、`projectNoteAt`、`nextStepAt`、`siteContactAt`（姓名和电话共用）、`storeNameAt`、`issueAt`、`newStoreAt`。
-- **改卡（edits）**：套之前比。手机上这一栏最后改的时间比 op 的 `at` 晚 1 秒以上，就**留手机的、不套**（记进 `rejectedEdits`，`kind` 是 `phoneNewer`）；否则套上，并把这栏的时间记成 `at`。套上的每一条在那张卡的进展里加一笔（`source: &quot;web&quot;`）。例外：`log`、`addVendor` 不比时间；vendor 的 `status` 写 `emailed` / `texted` / `called` 是**加联系记号**，只加不盖，也不比时间；同一个记号已经有了算「没变化」。
+- **每一栏各记各的最后改动时间**。手机把每张卡、每家 vendor、每件事的每一栏最后改的时间记在 `fieldEditedAt`，事件的池子、下一步、Issue 另有 `poolSetAt`、`nextStepAt`、`issueAt`，项目级的栏另有 `projectNoteAt`、`siteContactAt`（姓名和电话共用）、`storeNameAt`、`newStoreAt`。
+- **改卡（edits）**：套之前比。手机上这一栏最后改的时间比 op 的 `at` 晚 1 秒以上，就**留手机的、不套**（记进 `rejectedEdits`，`kind` 是 `phoneNewer`）；否则套上，并把这栏的时间记成 `at`。套上的每一条在那张卡的进展里加一笔（`source: &quot;web&quot;`）。例外：`log`、`addVendor`、`addJob` 不比时间；vendor 的 `status` 写 `emailed` / `texted` / `called` 是**加联系记号**，只加不盖，也不比时间；同一个记号已经有了算「没变化」。
 - **电脑整理（computer/）**：靠 `version` 判断新旧（按秒，必须比上次已合并的大），再按卡比 `editedAt` 和你抄回来的 `seen`（见 4.4、4.5）：手机在你读之后又改过的，手机的赢。App 同时看 iCloud 备份根目录里同名文件和 GitHub 的 `computer/`，`version` 新的那份生效；只用 GitHub 的话，别在 iCloud 里放同名文件。读 GitHub 失败（断网、钥匙不对）的那一轮不合并。
-- **派单（inbox）**：只加不改。已有的卡不动；项目级的信息栏（联系人、门店名、Issue、新店老店）只补空栏。
+- **派单（inbox）**：只加不改。已有的卡不动；项目上的信息栏（联系人、门店名、新店老店）和已有事件的 Issue、工单号、下一步只补空栏。
 - **联系记号**：`Called` / `Texted` / `Emailed` 是三个独立记号，可以同时有，互不覆盖；`status` 里的 `emailed` / `texted` / `called` 只是给这家加记号，不会盖掉已有的结果（`quoted` 等）。
-- **别的细节**：卡的编号、vendor 的编号一个项目里唯一，删了也不复用；手机上删掉的卡 / 项目别写回去；手机上有、电脑没提的卡手机留着。
+- **别的细节**：卡的编号、事件的 id 和序号一个项目里唯一，删了也不复用；vendor 的编号只在一张卡里唯一；手机上删掉的卡 / 事件 / 项目别写回去；手机上有、电脑没提的卡手机留着。
 - **代理自己的写法**：派单、改卡的文件推了就别改、别删；写错了就推一个新文件补，并告诉用户手机上要手动删掉哪张错的卡（App 不会因为你推新文件而删卡）。
 
 ### 5.2 五个池子
 
-项目卡在手机上分五个池子，**纯手动**：App 不会按进度自己挪，只有用户在手机上拖，或者你在派单 / 改卡里写 `pool` 才换。
+**每件事**在手机上放进五个池子之一（池子页一件事一张卡），**纯手动**：App 不会按进度自己挪，只有用户在手机上拖，或者你在派单 / 改卡里给这件事写 `pool` 才换。
 
 | 池子 | 内部值 | 意思 |
 |---|---|---|
@@ -517,19 +605,29 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 | WIP | `wip` | 定了谁做，在做 / 在付款收款 |
 | Done | `done` | 都做完了 |
 
-建议：新单不写 `pool`；只在用户让你挪、或者你在替用户办这一单、进度明显变了（报价到了、定了谁、全办完）时才写，并在回用户的话里说一声挪到哪了；拿不准就问用户。没有任何卡的项目不会出现在任何池子里。
+建议：新单不写 `pool`；只在用户让你挪、或者你在替用户办这一件事、进度明显变了（报价到了、定了谁、全办完）时才写，并在回用户的话里说一声挪到哪了（带上 #6.2 这种编号）；拿不准就问用户。一个项目有几件事时，`pool` 一定写在那件事上（写 `job`）。没有卡、也没放过池子的事件不进池子页。
 
 ### 5.3 找 vendor（建议做法）
 
 这是原作者自己的业务习惯，**你可以不照做**。要做的话，字段这样填：
 
-- 问报价那张卡写 `vendors`，一般 5 家，**按优不优质从上到下排好**（`rank` 1 最好），用户再一家家打电话。同一件问报价的事是一张卡，几家 vendor 都放在它的 `vendors` 里，`brief` 写一份，不拆成几张。
+- 问报价那张卡写 `vendors`，一般 5 家，**按优不优质从上到下排好**（`rank` 1 最好），用户再一家家打电话。同一件问报价的事是一张卡，几家 vendor 都放在它的 `vendors` 里，不拆成几张。
 - 每家 `name`、`phone` 建议都写；`email` 只抄商家页或官网上公开写着的，没有就不写；`rating`、`reviews` 只写**这次真查到的数**，查不到就不写，别编；`area` 写离工地多少英里、开车多久（例 `15 mi · 25 分钟`），不写城市；`why` 一段话讲清这家做什么、做了多少年、为什么排这里，**介绍都写在 `why`，不要往 vendor 的 `note` 里写介绍**（`note` 留给电话里对方说的话）。
 - 排名看：对不对口 &gt; 评价条数、星级和开业年头 &gt; 远近；评价很少的往后放；连锁大公司可以列一家当备选，排后面。
 - 先翻 `phone/followups/*.json` 里以前用过的：`status` 是 `chosen` 的是定过、做过的，`quoted` 是报过价的，`declined` 是不做的（别再列）；对方名字用 `contact`，真号码用 `myPhone`，邮箱用 `myEmail`。同一工种、离新工地近的，定过、做过的排最前面，`why` 里写明。
-- 一张卡可以带的其他信息：`brief`（电话稿，英文开场一两句能照着念 + 情况 + 要问 + 要拿到，10 行以内）、`sms`（短信稿；用户给了原文就一字不改照抄，没给就写一段短的英文，第一句直接说是什么活的 request + 地址）、`market`（这活当地大概多少钱，一两句，最后写「（估）」）、`nextStep`（项目的下一步：**只写马上要做的那一件事，一句话**）。
+- 一张卡可以带的其他信息：`sms`（短信稿；用户给了原文就一字不改照抄，没给就写一段短的英文，第一句直接说是什么活的 request + 地址）、`market`（这活当地大概多少钱，一两句，最后写「（估）」）。电话稿 `brief` 不用写。
+- 事件的 `nextStep`（这件事的下一步）：**只写马上要做的那一件事，一句话**。
 
-### 5.4 不要做的事
+### 5.4 跟进记录写什么
+
+**只记关键节点**，太琐碎的不记。手机上照样全部显示，记多了反而找不到要紧的。
+
+- **记**：收到 / 发出文件（COI、W-9、invoice、图纸…，`kind: file` + `files`）；约看现场（写哪天）/ 看过现场（`visit`）；收到报价（`quote` + `amount`）；决定（定了哪家、改范围、暂停，`decision`）；付款 / 收款（`payment`）。
+- **不记**：打了没接、催了一下、草稿存了、例行状态。
+- 每条都写 `kind`；说的是某一家 vendor 的，写 `who`（vendor 名），或 `vendor` + 同一条 op 的 `item`。
+- 手机事件页顶上有一排要件（quote · COI · W-9 · invoice · 付款），按**定了的那家 vendor** 的记录里的 `files` / `kind` 打勾。所以收到文件时记一笔，带上 `files` 和 `who`（或 `vendor`）。
+
+### 5.5 不要做的事
 
 - 不改、不删已经推到 `inbox/` 的文件；不往 `inbox/` 里推测试文件（App 会把每个 `.json` 当真的派单收进来）。
 - 不写 `phone/`（App 下次推会盖掉）。派单类代理不要往 `inbox/` 以外的地方写，`computer/` 只给「电脑整理」用。
@@ -539,10 +637,14 @@ vendor 的编号 App 按先后编成 `HV1`、`HV2`…。
 - 不拿旧的 `version` 覆盖 `computer/` 里的文件。
 - 不对 `phone/followups/` 里没有的卡写 edits（会记成「套不上」）；不把手机上删掉的卡 / 项目写回去。
 - 不要给 `inbox/` 写子文件夹里的派单（只认 `inbox/` 这一层的 `.json`）。
+- 同一个地址不要另建项目：已有项目写 `number`，新的事用 `jobs` 加在它下面。
+- 不写 `mergeInto`（还不支持）。
 
 ## 6. 版本要求
 
-**App build 80 及以上**。本文所有字段（现场联系人、门店名、Issue、新店老店、`nextStep`、Scheduled 池子、`emailed` / `texted` / `called` 三个联系记号、`smsMine`、封面、`edits.json`、仓库名自己填）都以 build 80 为准；更早的 build 认不出其中一部分字段，会把那一条记成「套不上」或丢掉。
+**App build 80 及以上**：现场联系人、门店名、Issue、新店老店、`nextStep`、Scheduled 池子、`emailed` / `texted` / `called` 三个联系记号、`smsMine`、封面、`edits.json`、仓库名自己填。
+
+**build 83 及以上**：一个地址下面多件事（v2 派单 `schema: 2` + `jobs`、op 的 `job`、`addJob`、`name`、卡的 `job`、跟进记录的 `kind` / `who` / `dir` / `files` / `amount` / `vendor`）；v1 旧格式照收。更早的 build 认不出其中一部分字段，会把那一条记成「套不上」或丢掉。
 </pre>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
