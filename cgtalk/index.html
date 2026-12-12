@@ -10,7 +10,7 @@
 <main>
 <h1>SnowChat Privacy Policy</h1>
 <p>SnowChat was previously called CGtalk.</p>
-<p class="updated">Last updated: December 8, 2026</p>
+<p class="updated">Last updated: December 12, 2026</p>
 <p>SnowChat is a group voice app for skiers and snowboarders. You add friends, create a group, talk with your group like on a phone call, and see where your group members are on a ski resort map. This policy explains what information the app handles and where it goes.</p>
 <h2>The short version</h2>
 <ul>
@@ -18,7 +18,8 @@
 <li>Your voice and your exact location go only to the members of the group you have entered. They are encrypted on your iPhone with a key that only group members hold. The service that passes them along cannot read them and does not keep them.</li>
 <li>The service stores only what is needed to connect you with friends: your nickname, your ID, your profile photo if you set one, your friend list, your groups, the people you block, and (if you leave it on) which ski resort you are at.</li>
 <li>You can delete your account at any time in Settings &rarr; Delete Account.</li>
-<li>No ads, no analytics, no tracking.</li>
+<li>The service also keeps a simple record of how much you use group voice calls (described below), so we can see how the service is used and plan for it.</li>
+<li>No ads, no tracking, no third-party analytics tools.</li>
 </ul>
 <h2>Information stored on the SnowChat service</h2>
 <p>The service runs on Cloudflare. It stores:</p>
@@ -30,6 +31,7 @@
 <li>Who your friends are, which groups you belong to, and the names of those groups.</li>
 <li>A copy of each group&rsquo;s key that has been encrypted for you by another member. The service cannot open it.</li>
 <li>The people you have blocked (see below).</li>
+<li><strong>Usage</strong>: how long you spend in group voice calls each day, split into time connected directly to nearby phones and time connected through the internet; when you last used the app; and the app version you have. It does not include who you talked to, what was said or where you were. It is used to understand how the service is used and to plan its capacity, and only the developer can see it.</li>
 <li><strong>Notifications</strong> (if you allow them): your iPhone&rsquo;s push notification token, and whether you are currently in a group&rsquo;s voice call, so the service can tell you about friend requests, being added to a group, and a member joining a group call.</li>
 <li><strong>Resort status</strong> (optional): the name of the ski resort you are at and your position rounded on your iPhone to about 1 km before it is sent. It is shown to your friends only as the resort name and whether they are at the same resort. It expires 25 minutes after the last update and is then deleted from the service within about an hour. It is sent only while you are at a ski resort, and can be turned off in Settings (&ldquo;Let friends see which resort I am at&rdquo;), which also removes it from the service.</li>
 </ul>
@@ -62,7 +64,7 @@
 <p>Your friend link contains your random ID and a friend code. Anyone who has it can add you as a friend, so share it only with people you want to be friends with.</p>
 <h2>Deletion</h2>
 <p>Removing a friend or leaving a group removes that record from the service. Your resort status is hidden from friends 25 minutes after the last update and deleted from the service within about an hour after that, or at once when you turn it off.</p>
-<p>To delete your account, go to Settings &rarr; <strong>Delete Account</strong>. This immediately removes from the service your account, nickname, ID, profile photo, friends, friend requests, group memberships, block list, resort status, notification tokens and Apple Account link, and removes your ID and keys from your iPhone and iCloud Keychain. Groups you created stay with their other members. Reports (made by you or about you) are kept as described above. If you linked your Apple Account, you can also remove SnowChat in your iPhone&rsquo;s Settings &rarr; your name &rarr; Sign in with Apple.</p>
+<p>To delete your account, go to Settings &rarr; <strong>Delete Account</strong>. This immediately removes from the service your account, nickname, ID, profile photo, friends, friend requests, group memberships, block list, resort status, usage record, notification tokens and Apple Account link, and removes your ID and keys from your iPhone and iCloud Keychain. Groups you created stay with their other members. Reports (made by you or about you) are kept as described above. If you linked your Apple Account, you can also remove SnowChat in your iPhone&rsquo;s Settings &rarr; your name &rarr; Sign in with Apple.</p>
 <p>Deleting the app without deleting your account removes its data from the device; your ID stays in your iCloud Keychain until you remove it there.</p>
 <h2>Beta testing with TestFlight</h2>
 <p>If you install SnowChat through Apple's TestFlight, Apple collects crash reports and basic usage information (such as device model and iOS version) and shares them with the developer, as described in Apple's <a href="https://www.apple.com/legal/privacy/data/en/test-flight/">TestFlight privacy notice</a>. Any feedback or screenshots you choose to send through TestFlight also reach the developer. This information is used only to fix problems and improve the app.</p>
